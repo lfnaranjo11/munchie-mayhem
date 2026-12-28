@@ -881,3 +881,23 @@ button.ghost {
 @media (prefers-reduced-motion: reduce) {
   .join-details summary::before { transition: none; }
 }
+
+/* Big room code shown in place of the share link when the game is
+   embedded in a portal iframe (itch.io, Poki). Players read this out
+   loud or type it into a chat, so it is sized to be read at a glance
+   and spaced so O/0 and I/1 don't blur together. */
+.code-display {
+  font-family: 'Poppins', system-ui, sans-serif;
+  font-size: clamp(2.5rem, 12vw, 4rem);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em; /* offsets the trailing letter-space, keeps it centred */
+  text-align: center;
+  padding: 0.5rem 0.75rem;
+  margin: 0.25rem 0 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px dashed rgba(255, 255, 255, 0.3);
+  color: #ffd86b;
+  user-select: all; /* one tap/click selects the whole code */
+}

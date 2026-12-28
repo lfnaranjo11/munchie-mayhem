@@ -13,9 +13,18 @@ import { getInitialName, rememberName, suggestName, suggestRoomCode } from './na
  *     or opens a fresh one if none exist.
  */
 export class OnlineMenu {
-  constructor(root, profile) {
+  /**
+   * @param {HTMLElement} root
+   * @param {object} profile
+   * @param {{embedded?: boolean}} [opts] - `embedded` overrides iframe
+   *   detection. Tests pass it explicitly because window.top is
+   *   non-configurable in jsdom (and read-only in real browsers), so the
+   *   only honest way to cover both layouts is to inject the answer.
+   */
+  constructor(root, profile, opts = {}) {
     this.root = root;
     this.profile = profile;
+    this.embedded = opts.embedded ?? isEmbedded();
     this.onJoin = null;
     this.onCancel = null;
   }
@@ -162,16 +171,33 @@ export class OnlineMenu {
   }
 
   showLobby(roomCode, players, onReady) {
+    // EMBEDDED (itch.io, Poki, any portal): the game runs in an iframe on
+    // a different origin than the page the player actually visited, so a
+    // link built from window.location points at the iframe, not at
+    // anything shareable. Worse, the portal page never forwards ?room= to
+    // the iframe, so even if someone opened it the code wouldn't apply.
+    //
+    // So when embedded we don't offer a link at all - we show the CODE,
+    // which is the thing that genuinely works: a friend opens the same
+    // portal page and types it in. Offering a broken link is worse than
+    // offering no link.
+    const embedded = this.embedded;
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
     this.root.style.display = 'flex';
     this.root.innerHTML = `
       <div class="menu-card">
         <h1>Room ${roomCode}</h1>
-        <p class="subtitle">Share this link so friends can join:</p>
-        <div class="share-row">
-          <input type="text" id="share-url" readonly value="${shareUrl}" />
-          <button id="copy-btn" class="secondary">Copy</button>
-        </div>
+        ${
+          embedded
+            ? `<p class="subtitle">Give your friends this code:</p>
+               <div class="code-display" id="code-display">${roomCode}</div>
+               <button id="copy-btn" class="secondary">Copy code</button>`
+            : `<p class="subtitle">Share this link so friends can join:</p>
+               <div class="share-row">
+                 <input type="text" id="share-url" readonly value="${shareUrl}" />
+                 <button id="copy-btn" class="secondary">Copy</button>
+               </div>`
+        }
         <ul id="lobby-players" class="lobby-list"></ul>
         <button id="ready-btn">I'm Ready</button>
         <p class="countdown" id="lobby-countdown"></p>
@@ -183,14 +209,20 @@ export class OnlineMenu {
 
     this.root.querySelector('#copy-btn').addEventListener('click', async () => {
       const input = this.root.querySelector('#share-url');
+      const text = input ? input.value : roomCode;
       try {
-        await navigator.clipboard.writeText(input.value);
-        this.setStatus('Link copied!');
+        await navigator.clipboard.writeText(text);
+        this.setStatus(input ? 'Link copied!' : `Code ${roomCode} copied!`);
       } catch {
-        // Clipboard API needs HTTPS and permission; selecting the text is
-        // a reliable fallback so the player can copy it manually.
-        input.select();
-        this.setStatus('Press Ctrl/Cmd+C to copy the link.');
+        // The Clipboard API needs HTTPS and permission, and is commonly
+        // blocked inside a sandboxed portal iframe - so always leave the
+        // player a way to copy by hand.
+        if (input) {
+          input.select();
+          this.setStatus('Press Ctrl/Cmd+C to copy the link.');
+        } else {
+          this.setStatus(`Couldn't copy automatically - the code is ${roomCode}`);
+        }
       }
     });
 
@@ -239,6 +271,20 @@ export class OnlineMenu {
 }
 
 /** Reads ?room=ABCD so a shared link joins straight into that room. */
+/**
+ * True when the game is running inside an iframe - which is how every
+ * game portal (itch.io, Poki, CrazyGames) serves it. Accessing
+ * window.top across origins can throw, and that throw is itself proof we
+ * are embedded, so the catch returns true rather than swallowing it.
+ */
+export function isEmbedded() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 /** Escapes a value destined for an HTML attribute. Names can contain
  * quotes and angle brackets, and they're interpolated into markup here. */
 function escapeAttr(value) {

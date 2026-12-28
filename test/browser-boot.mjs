@@ -170,4 +170,66 @@ for (let i = 0; i < 12; i++) {
 assert.ok(changed, 'the reroll button should offer a different name');
 console.log(`✓ join screen needs no typing (name "${prefilledName}", code ${shownCode}, reroll works)`);
 
+// --- The lobby must not offer a share link when embedded in a portal ---
+//
+// On itch.io / Poki the game runs in a cross-origin iframe. A link built
+// from window.location points at the iframe, and the portal page never
+// forwards ?room= into it, so the link is dead on arrival. Players
+// clicked it, landed nowhere, and gave up - which is the whole reason
+// this test exists.
+//
+// Two separate OnlineMenu instances, one per window.top value, because
+// isEmbedded() is read at render time.
+{
+  const { OnlineMenu } = await import('../src/ui/OnlineMenu.js');
+
+  const renderLobby = (embedded) => {
+    const host = window.document.createElement('div');
+    window.document.body.appendChild(host);
+    const menu = new OnlineMenu(host, {}, { embedded });
+    menu.showLobby('WXYZ', [{ name: 'Ana', ready: false }], () => {});
+    return host;
+  };
+
+  const embeddedLobby = renderLobby(true);
+  assert.strictEqual(
+    embeddedLobby.querySelector('#share-url'),
+    null,
+    'an embedded lobby must not show a share link - it cannot work inside a portal iframe'
+  );
+  // Assert on the element, not on textContent: the <h1> already says
+  // "Room WXYZ", so a whole-lobby text match passes even when the big
+  // code display is empty. (It did, the first time this was written.)
+  const codeDisplay = embeddedLobby.querySelector('#code-display');
+  assert.ok(codeDisplay, 'an embedded lobby must show the code display element');
+  assert.strictEqual(
+    codeDisplay.textContent.trim(),
+    'WXYZ',
+    `the code display must carry the room code, got "${codeDisplay.textContent.trim()}"`
+  );
+  assert.ok(
+    embeddedLobby.querySelector('#copy-btn'),
+    'the embedded lobby must still offer a way to copy the code'
+  );
+
+  const standaloneLobby = renderLobby(false);
+  const shareInput = standaloneLobby.querySelector('#share-url');
+  assert.ok(shareInput, 'a standalone lobby should still offer the share link');
+  assert.ok(
+    shareInput.value.includes('room=WXYZ'),
+    `the standalone share link must carry the room code, got "${shareInput.value}"`
+  );
+
+  // The injected flag covers the layouts; this covers the detection
+  // itself, so a bug in isEmbedded() can't hide behind the injection.
+  const { isEmbedded } = await import('../src/ui/OnlineMenu.js');
+  assert.strictEqual(
+    isEmbedded(),
+    false,
+    'isEmbedded() must be false in a top-level window (jsdom sets window.top === window)'
+  );
+
+  console.log('\u2713 lobby shows a code when embedded and a link when standalone');
+}
+
 console.log('\n✓ app boots, starts a round, and renders characters to the canvas');
