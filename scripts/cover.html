@@ -1,0 +1,87 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+
+<style>
+  html,body{margin:0;padding:0;width:630px;height:500px;overflow:hidden}
+  canvas{display:block}
+</style></head>
+<body>
+<canvas id="c" width="630" height="500"></canvas>
+<script type="module">
+import { drawCharacter } from '/src/engine/CharacterRenderer.js';
+import { VisualState, EXPRESSION } from '/src/engine/anim/VisualState.js';
+import { CHARACTERS } from '/config/characters.js';
+
+const ctx = document.getElementById('c').getContext('2d');
+const W = 630, H = 500;
+
+// Fondo: el mismo crema del juego, con viñeta cálida.
+const g = ctx.createRadialGradient(W/2, H*0.36, 40, W/2, H*0.5, W*0.78);
+g.addColorStop(0, '#fff8e6');
+g.addColorStop(1, '#f7dfae');
+ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+// Rayos suaves tras el titulo, como la pantalla de instrucciones del juego.
+ctx.save();
+ctx.translate(W/2, H*0.30);
+for (let i=0;i<24;i++){
+  ctx.rotate(Math.PI*2/24);
+  ctx.beginPath(); ctx.moveTo(0,0);
+  ctx.lineTo(Math.cos(-0.055)*520, Math.sin(-0.055)*520);
+  ctx.lineTo(Math.cos(0.055)*520, Math.sin(0.055)*520);
+  ctx.closePath();
+  ctx.fillStyle = i%2 ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0)';
+  ctx.fill();
+}
+ctx.restore();
+
+// Personajes reales del juego, en arco, con expresiones variadas.
+const poses = [
+  { i:0, x:100, y:366, r:44, exp:EXPRESSION.DETERMINED },
+  { i:2, x:202, y:402, r:42, exp:EXPRESSION.HAPPY },
+  { i:1, x:315, y:378, r:52, exp:EXPRESSION.SCARED, crown:true },
+  { i:3, x:428, y:404, r:42, exp:EXPRESSION.NEUTRAL },
+  { i:4, x:530, y:366, r:44, exp:EXPRESSION.HAPPY },
+];
+for (const p of poses){
+  const vs = new VisualState();
+  vs.expression = p.exp;
+  vs.blinkAmount = 0;
+  vs.bob = 0;
+  vs.tilt.value = (p.x - W/2) * 0.0009;
+  drawCharacter(ctx, {
+    x:p.x, y:p.y, radius:p.r,
+    character: CHARACTERS[p.i % CHARACTERS.length],
+    visual: vs,
+    flags: { crowned: !!p.crown },
+  });
+}
+
+// Titulo
+ctx.textAlign='center';
+ctx.font='800 68px Poppins, system-ui, sans-serif';
+ctx.lineJoin='round';
+ctx.lineWidth=14; ctx.strokeStyle='#ffffff';
+ctx.strokeText('MUNCHIE', W/2, 128);
+ctx.strokeText('MAYHEM', W/2, 196);
+ctx.fillStyle='#ff5a47';
+ctx.fillText('MUNCHIE', W/2, 128);
+ctx.fillStyle='#4aa85c';
+ctx.fillText('MAYHEM', W/2, 196);
+
+// Bajada
+ctx.font='800 23px Poppins, system-ui, sans-serif';
+ctx.lineWidth=8; ctx.strokeStyle='rgba(255,255,255,0.95)';
+ctx.strokeText('6 PARTY MINIGAMES', W/2, 240);
+ctx.fillStyle='#6b4a2f';
+ctx.fillText('6 PARTY MINIGAMES', W/2, 240);
+
+// Pie
+ctx.font='800 19px Poppins, system-ui, sans-serif';
+ctx.lineWidth=7; ctx.strokeStyle='rgba(255,255,255,0.95)';
+ctx.strokeText('1-4 PLAYERS  ·  ONLINE OR SAME DEVICE', W/2, 466);
+ctx.fillStyle='#8a6a4a';
+ctx.fillText('1-4 PLAYERS  ·  ONLINE OR SAME DEVICE', W/2, 466);
+
+window.__done = true;
+</script></body></html>

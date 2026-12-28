@@ -12,7 +12,8 @@
     "server": "node server/node-server.mjs",
     "test:network": "node test/network.mjs",
     "test:sim": "node test/smoke.mjs",
-    "check:name": "node test/name-check.mjs"
+    "check:name": "node test/name-check.mjs",
+    "build:itch": "node scripts/build-itch.mjs"
   },
   "dependencies": {
     "ws": "^8.21.3"

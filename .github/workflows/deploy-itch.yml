@@ -1,0 +1,96 @@
+name: Deploy to itch.io
+
+# Publishes the browser build to itch.io with butler.
+#
+# ── SETUP (once) ─────────────────────────────────────────────────────
+# 1. Get an API key: https://itch.io/user/settings/api-keys
+# 2. Add it as a repository secret named BUTLER_API_KEY
+#    (Settings -> Secrets and variables -> Actions -> New repository secret)
+# 3. Check ITCH_USER and ITCH_GAME below match your itch.io page URL:
+#    https://<ITCH_USER>.itch.io/<ITCH_GAME>
+#
+# Then every push to master republishes the game, and the tests must pass
+# first - `needs: test` means a red build never reaches players.
+#
+# butler uploads only what changed and keeps a version history on itch,
+# so republishing is cheap and reversible.
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  ITCH_USER: lfnaranjo11
+  ITCH_GAME: munchie-mayhem
+  ITCH_CHANNEL: html
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    name: Publish to itch.io
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Without the key the job would fail on every push for anyone who
+    # hasn't set it up, so skip instead.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build itch.io bundle
+        run: npm run build:itch
+
+      - name: Check the API key is configured
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::BUTLER_API_KEY secret is not set. See the setup notes at the top of this workflow."
+            exit 1
+          fi
+
+      - name: Install butler
+        run: |
+          curl -sL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip
+          chmod +x butler
+          ./butler -V
+
+      - name: Push build to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          # butler wants the directory, not the zip - it does its own
+          # diffing and packaging, which is why uploads stay fast.
+          ./butler push dist/itch \
+            "${ITCH_USER}/${ITCH_GAME}:${ITCH_CHANNEL}" \
+            --userversion "${GITHUB_SHA::7}"
+
+      - name: Summary
+        run: |
+          echo "### Published to itch.io :rocket:" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "https://${ITCH_USER}.itch.io/${ITCH_GAME}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Channel \`${ITCH_CHANNEL}\`, version \`${GITHUB_SHA::7}\`" >> $GITHUB_STEP_SUMMARY

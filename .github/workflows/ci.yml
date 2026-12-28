@@ -1,0 +1,54 @@
+name: CI
+
+# Runs on every push and PR. The point is that a broken build can never
+# reach itch.io unnoticed: the three test suites and the bundle check all
+# have to pass before the uploadable zip is produced.
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Tests and itch bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Split out rather than running `npm test` as one step, so a failure
+      # names which layer broke. These cover different things and fail for
+      # different reasons.
+      - name: Simulation tests (headless, no DOM)
+        run: npm run test:sim
+
+      - name: Browser boot test (jsdom - catches blank-canvas bugs)
+        run: npm run test:browser
+
+      # Plays a real match over real WebSockets with four clients, so it
+      # takes ~25s. Worth it: this is the only suite that catches netcode
+      # regressions.
+      - name: Network integration test (4 real clients)
+        run: npm run test:network
+
+      - name: Build itch.io bundle
+        run: npm run build:itch
+
+      - name: Upload bundle as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: munchie-mayhem-itch
+          path: dist/munchie-mayhem-itch.zip
+          # Long enough to grab a build from a week-old commit, short
+          # enough not to accumulate forever.
+          retention-days: 30
