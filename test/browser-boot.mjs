@@ -16,6 +16,7 @@
 import { JSDOM } from 'jsdom';
 import assert from 'node:assert';
 import fs from 'node:fs';
+import { normalizeRoomCode } from '../src/network/protocol.js';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const dom = new JSDOM(html, { url: 'http://localhost:5173/', pretendToBeVisual: true, runScripts: 'outside-only' });
@@ -49,7 +50,13 @@ global.fetch = async () => ({ ok: false });
 
 const errors = [];
 window.addEventListener('error', e => errors.push('window error: ' + e.message));
-process.on('uncaughtException', e => errors.push('uncaught: ' + e.stack));
+process.on('uncaughtException', (e) => {
+  // Previously this only pushed onto `errors` and the process exited 0,
+  // so an assertion thrown at the top level silently vanished and the
+  // suite "passed". A test that can fail invisibly is worse than none.
+  console.error('UNCAUGHT:', e.stack || e);
+  process.exit(1);
+});
 // A rejected top-level await would otherwise exit 0 with no output, which
 // is exactly how a broken import path in this harness hid itself once.
 process.on('unhandledRejection', (e) => {
@@ -129,5 +136,38 @@ assert.strictEqual(
   'movement keys should still be captured when not typing'
 );
 console.log('✓ movement keys are ignored while typing, captured during play');
+
+// ---- The join screen must need no typing -------------------------------
+// Friction at the lobby is the worst kind: it's the moment with the least
+// payoff and the highest chance of someone just leaving. Both no-typing
+// paths must be a single tap with valid values already in place.
+const onlineScreen = window.document.getElementById('online-screen');
+window.document.getElementById('menu-screen')?.querySelector('#online-btn')?.click();
+await new Promise((r) => setTimeout(r, 60));
+
+const prefilledName = onlineScreen.querySelector('#online-name')?.value ?? '';
+assert.ok(prefilledName.trim().length > 0, 'the name field must arrive pre-filled, not empty');
+assert.ok(prefilledName.length <= 20, `suggested name must fit the limit, got ${prefilledName.length} chars`);
+
+assert.ok(onlineScreen.querySelector('#quick-btn'), 'Quick Match must be available without typing');
+const createBtn = onlineScreen.querySelector('#create-btn');
+assert.ok(createBtn, 'Create-a-room must be available without typing');
+const shownCode = createBtn.querySelector('.code-chip')?.textContent ?? '';
+assert.strictEqual(shownCode.length, 4, `a room code should be generated up front, got "${shownCode}"`);
+assert.strictEqual(
+  normalizeRoomCode(shownCode),
+  shownCode,
+  `the pre-generated code must be valid without normalisation, got "${shownCode}"`
+);
+
+// Rerolling must produce a different, still-valid name.
+const before = onlineScreen.querySelector('#online-name').value;
+let changed = false;
+for (let i = 0; i < 12; i++) {
+  onlineScreen.querySelector('#reroll-btn').click();
+  if (onlineScreen.querySelector('#online-name').value !== before) { changed = true; break; }
+}
+assert.ok(changed, 'the reroll button should offer a different name');
+console.log(`✓ join screen needs no typing (name "${prefilledName}", code ${shownCode}, reroll works)`);
 
 console.log('\n✓ app boots, starts a round, and renders characters to the canvas');

@@ -34,7 +34,7 @@ import { resolveServerURL } from '../config/network.config.js';
  * copy or a cached module graph otherwise looks identical to a bug, which
  * has cost real debugging time on this project already.
  */
-const BUILD = 'v0.11.0 - typing fix (movement keys no longer swallow text input)';
+const BUILD = 'v0.12.0 - low-friction join screen';
 
 class App {
   constructor() {
@@ -211,7 +211,7 @@ class App {
     this.renderer.draw(drawables);
     this.renderer.draw(this.particles.getDrawables());
     // Drawn last so the boundary sits on top of anything near the edge.
-    this.renderer.drawArenaFrame(arena);
+    this.renderer.drawArenaFrame(mg.arena);
     ctx.restore();
 
     if (this.touch) this.joystick.update(this.touch.getVisualState());

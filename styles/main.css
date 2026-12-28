@@ -765,3 +765,119 @@ button.ghost {
   text-transform: none;
   letter-spacing: normal;
 }
+
+
+/* ---- Join screen: one-tap paths -------------------------------------- */
+.join-card {
+  width: min(92vw, 420px);
+}
+
+/* Name + reroll sit on one line: the name is pre-filled, so it reads as
+   something to glance at and move past, not a form field to complete. */
+.name-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.name-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px; /* prevents iOS focus zoom */
+  padding: 12px;
+  border-radius: 10px;
+  border: 2px solid #f0d9b5;
+  text-align: center;
+  font-weight: 700;
+}
+
+.icon-btn {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  margin-top: 0;
+  font-size: 1.2rem;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  border: 2px solid #f0d9b5;
+  box-shadow: 0 3px 0 rgba(74, 50, 34, 0.15);
+}
+
+/* One obvious thing to press. Everything else is visibly subordinate. */
+.primary-action {
+  width: 100%;
+  font-size: 1.15rem;
+  padding: 16px;
+  margin-bottom: 8px;
+}
+
+.code-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f0d9b5;
+  font-family: var(--font-display);
+  letter-spacing: 0.12em;
+  font-size: 0.95em;
+}
+
+/* Typing a code is the rare path, so it's collapsed by default rather
+   than competing with the two that need no typing. */
+.join-details {
+  margin-top: 14px;
+  text-align: left;
+}
+
+.join-details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.7;
+  padding: 8px 0;
+  list-style: none;
+}
+
+.join-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.join-details summary::before {
+  content: '▸ ';
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+
+.join-details[open] summary::before {
+  content: '▾ ';
+}
+
+.join-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.join-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 2px solid #f0d9b5;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.join-row button {
+  width: auto;
+  margin-top: 0;
+  padding: 10px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .join-details summary::before { transition: none; }
+}

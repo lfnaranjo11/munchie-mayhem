@@ -501,6 +501,39 @@ These are different things and are treated differently:
   0. The input now explains this when it drops a character rather than
   silently eating it.
 
+### Join screen: no typing required
+
+The lobby is the worst place to spend a player's patience — least payoff,
+highest chance of them just leaving. The first version asked for a name
+*and* a room code, then offered three equally-weighted buttons: three
+decisions and two typing tasks before seeing any game.
+
+Now nothing needs typing. The name arrives pre-filled (the last one used,
+or a suggestion like "Toasty Donut") and a valid room code is generated
+up front, so the common paths are one tap:
+
+| Path | Taps | Typing |
+|---|---|---|
+| Quick Match | 1 | none |
+| Create a room (code pre-generated, shown on the button) | 1 | none |
+| Join a friend's code | 2 | 4 characters |
+| Arriving via a `?room=` link | 1 | none |
+
+Details that matter:
+- A shared link turns "Join room ABCD" into *the* primary button — that
+  decision was already made when they tapped the link.
+- Typing a code is collapsed behind a disclosure, since it's the rare
+  path and shouldn't compete with the two that need no typing.
+- Focusing the name selects it, so replacing a suggestion is one gesture
+  rather than a dozen backspaces. A 🎲 button offers another.
+- The name is remembered in `localStorage`, so returning players never
+  retype it. Every access is guarded — private windows and blocked site
+  data throw, and a crash there would take the whole menu down.
+- Enter submits the code field.
+
+Suggestions live in `src/ui/nameSuggestions.js`; edit the two word lists
+to change the flavour.
+
 ### Online UX / connection states
 
 Multiplayer fails in ways single-player doesn't, so the client always says

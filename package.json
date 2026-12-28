@@ -15,7 +15,7 @@
     "check:name": "node test/name-check.mjs"
   },
   "dependencies": {
-        "ws": "^8.21.3"
+    "ws": "^8.21.3"
   },
   "devDependencies": {
     "jsdom": "^30.0.1"

@@ -1,4 +1,5 @@
 import { normalizeRoomCode, MAX_PLAYERS } from '../network/protocol.js';
+import { getInitialName, rememberName, suggestName, suggestRoomCode } from './nameSuggestions.js';
 
 /**
  * OnlineMenu.js - joining an online match.
@@ -19,36 +20,79 @@ export class OnlineMenu {
     this.onCancel = null;
   }
 
+  /**
+   * The join screen.
+   *
+   * ── WHY IT LOOKS LIKE THIS ───────────────────────────────────────────
+   * The previous version asked for a name AND a room code, then offered
+   * three equally-weighted buttons. That is three decisions and two
+   * typing tasks standing between someone and a game they have not even
+   * seen yet - the worst possible place to spend a player's patience.
+   *
+   * Now nothing needs to be typed. The name arrives pre-filled (last one
+   * used, or a suggestion) and the room code is generated in advance, so
+   * the common paths are a single tap:
+   *
+   *   Quick Match        -> one tap
+   *   Create a room      -> one tap (code already made, link ready to share)
+   *   Joining a friend   -> only this needs typing, so it's last and small
+   *
+   * Arriving from a shared ?room= link skips all of it: that becomes the
+   * single primary button, because their decision was already made when
+   * they tapped the link.
+   */
   show(prefillCode = '') {
     this.root.style.display = 'flex';
+    const initialName = getInitialName();
+    // Generated up front so "create a room" never waits on the player to
+    // invent a code.
+    this.pendingCode = prefillCode || suggestRoomCode();
+    const invited = Boolean(prefillCode);
+
     this.root.innerHTML = `
-      <div class="menu-card">
+      <div class="menu-card join-card">
         <h1>Play Online</h1>
-        <p class="subtitle">Up to ${MAX_PLAYERS} players. Empty seats are filled with bots.</p>
+        <p class="subtitle">Up to ${MAX_PLAYERS} players &middot; empty seats become bots</p>
 
-        <label class="online-field">Your name
-          <input type="text" id="online-name" maxlength="20" placeholder="Your name" autocomplete="nickname" />
-          <span class="field-hint">Anything you like &mdash; accents, spaces and emoji all work.</span>
-        </label>
+        <div class="name-row">
+          <input type="text" id="online-name" maxlength="20" value="${escapeAttr(initialName)}"
+                 placeholder="Your name" autocomplete="nickname" aria-label="Your name" />
+          <button id="reroll-btn" class="icon-btn" title="Suggest another name" aria-label="Suggest another name">🎲</button>
+        </div>
 
-        <button id="quick-btn">Quick Match</button>
-        <p class="online-or">or</p>
+        ${
+          invited
+            ? `<button id="join-btn" class="primary-action">Join room ${prefillCode}</button>
+               <p class="online-or">or</p>
+               <button id="quick-btn" class="secondary">Quick Match</button>`
+            : `<button id="quick-btn" class="primary-action">Quick Match</button>
+               <button id="create-btn" class="secondary">Create a room &middot; <span class="code-chip">${this.pendingCode}</span></button>`
+        }
 
-        <label class="online-field">Room code
-          <input type="text" id="room-code" maxlength="4" placeholder="ABCD" value="${prefillCode}" autocomplete="off" inputmode="text" />
-          <span class="field-hint">Letters and numbers. I, L and O aren't used, so codes can't be misread.</span>
-        </label>
-        <button id="join-btn" class="secondary">Join / Create Room</button>
+        <details class="join-details" ${invited ? '' : ''}>
+          <summary>Have a code from a friend?</summary>
+          <div class="join-row">
+            <input type="text" id="room-code" maxlength="4" placeholder="ABCD"
+                   autocomplete="off" inputmode="text" aria-label="Room code" />
+            <button id="code-join-btn" class="secondary">Join</button>
+          </div>
+        </details>
 
         <p id="online-status" class="online-status"></p>
         <button id="back-btn" class="ghost">Back</button>
       </div>
     `;
 
+    const nameInput = this.root.querySelector('#online-name');
+    // Selecting the whole suggestion on focus means replacing it is one
+    // gesture rather than a dozen backspaces.
+    nameInput.addEventListener('focus', () => nameInput.select());
+
+    this.root.querySelector('#reroll-btn').addEventListener('click', () => {
+      nameInput.value = suggestName();
+    });
+
     const codeInput = this.root.querySelector('#room-code');
-    // Normalize as they type, so a lowercase or punctuated code still
-    // works. If characters get dropped, say why - silently eating a
-    // letter someone just typed feels like a broken input box.
     codeInput.addEventListener('input', () => {
       const before = codeInput.value;
       const after = normalizeRoomCode(before);
@@ -57,22 +101,48 @@ export class OnlineMenu {
         this.setStatus("I, L and O aren't used in room codes.");
       }
     });
-
-    this.root.querySelector('#quick-btn').addEventListener('click', () => {
-      this.setStatus('Finding a match…');
-      this.onJoin?.({ quick: true, name: this.getName() });
+    // Enter should submit - having to reach for a button after typing
+    // four characters is needless.
+    codeInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && codeInput.value) this._join({ roomCode: codeInput.value });
     });
 
-    this.root.querySelector('#join-btn').addEventListener('click', () => {
+    this.root.querySelector('#quick-btn')?.addEventListener('click', () => {
+      this.setStatus('Finding a match…');
+      this._join({ quick: true });
+    });
+
+    this.root.querySelector('#create-btn')?.addEventListener('click', () => {
+      this.setStatus(`Creating room ${this.pendingCode}…`);
+      this._join({ roomCode: this.pendingCode });
+    });
+
+    this.root.querySelector('#join-btn')?.addEventListener('click', () => {
+      this.setStatus(`Joining room ${prefillCode}…`);
+      this._join({ roomCode: prefillCode });
+    });
+
+    this.root.querySelector('#code-join-btn').addEventListener('click', () => {
       const code = normalizeRoomCode(codeInput.value);
-      this.setStatus(code ? `Joining room ${code}…` : 'Creating a room…');
-      this.onJoin?.({ roomCode: code, name: this.getName() });
+      if (!code) {
+        this.setStatus('Type the 4-character code your friend sent you.');
+        return;
+      }
+      this._join({ roomCode: code });
     });
 
     this.root.querySelector('#back-btn').addEventListener('click', () => {
       this.root.style.display = 'none';
       this.onCancel?.();
     });
+  }
+
+  /** Single exit point for every join path, so remembering the name can
+   * never be forgotten on one of them. */
+  _join(opts) {
+    const name = this.getName();
+    rememberName(name);
+    this.onJoin?.({ ...opts, name });
   }
 
   getName() {
@@ -169,6 +239,16 @@ export class OnlineMenu {
 }
 
 /** Reads ?room=ABCD so a shared link joins straight into that room. */
+/** Escapes a value destined for an HTML attribute. Names can contain
+ * quotes and angle brackets, and they're interpolated into markup here. */
+function escapeAttr(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function getRoomFromURL() {
   return normalizeRoomCode(new URLSearchParams(window.location.search).get('room') || '');
 }
